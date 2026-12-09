@@ -71,6 +71,24 @@ export async function loadIconDataUri(name) {
   }
 }
 
+/**
+ * 批量加载 resources/icon 下所有图标（键名为文件名去 .svg）。
+ * 扫描目录而非手写清单，新增图标不需要再改代码。
+ */
+export async function loadIconMap() {
+  const iconDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'resources', 'icon')
+  const files = await fsp.readdir(iconDir).catch(() => [])
+  const map = {}
+  await Promise.all(
+    files.filter((f) => f.toLowerCase().endsWith('.svg')).map(async (f) => {
+      const name = f.replace(/\.svg$/i, '')
+      const uri = await loadIconDataUri(name)
+      if (uri) map[name] = uri
+    })
+  )
+  return map
+}
+
 // ================= 陈旧临时文件清理 =================
 
 /**

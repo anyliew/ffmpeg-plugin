@@ -1,13 +1,20 @@
 import fs from 'fs/promises'
 import path from 'path'
+import { fileURLToPath } from 'url'
 import { notifyCommandError } from '../core/errorNotify.js'
-import { TEMP_DIR, loadIconDataUri } from '../core/io.js'
+import { TEMP_DIR, loadIconMap } from '../core/io.js'
 import { segment } from '../core/segment.js'
 import { renderHtmlToImage } from '../core/puppeteerRender.js'
 import { buildHelpHtml } from '../core/help-html.js'
 
 const CACHE_DIR = path.join(TEMP_DIR, 'help')
 const CACHE_FILE = path.join(CACHE_DIR, 'help.png')
+
+// 模板源文件：任一改动（换版式/改配色）都应让旧缓存立即失效，避免同一天内一直输出旧样式
+const TEMPLATE_FILES = [
+  fileURLToPath(new URL('../core/help-html.js', import.meta.url)),
+  fileURLToPath(new URL('../core/ios-theme.js', import.meta.url))
+]
 
 // 缓存相关
 async function ensureCacheDir() {
@@ -22,6 +29,11 @@ function todayStr() {
 async function isCacheValid() {
   try {
     const stat = await fs.stat(CACHE_FILE)
+    // 模板/主题文件比缓存新 → 说明版式或配色改过，缓存作废
+    for (const tpl of TEMPLATE_FILES) {
+      const tplStat = await fs.stat(tpl).catch(() => null)
+      if (tplStat && tplStat.mtimeMs > stat.mtimeMs) return false
+    }
     const mtime = new Date(stat.mtime)
     const mtimeStr = `${mtime.getFullYear()}-${String(mtime.getMonth() + 1).padStart(2, '0')}-${String(mtime.getDate()).padStart(2, '0')}`
     return mtimeStr === todayStr()
@@ -35,39 +47,15 @@ async function clearCache() {
 }
 
 async function loadAllIcons() {
-  const [ffmpeg, update, version, clip, media, help, info, image, color, gif, grid, text] = await Promise.all([
-    loadIconDataUri('ffmpeg'),
-    loadIconDataUri('update'),
-    loadIconDataUri('version'),
-    loadIconDataUri('clip'),
-    loadIconDataUri('media'),
-    loadIconDataUri('help'),
-    loadIconDataUri('info'),
-    loadIconDataUri('image'),
-    loadIconDataUri('color'),
-    loadIconDataUri('gif'),
-    loadIconDataUri('grid'),
-    loadIconDataUri('text')
-  ])
-  // 功能指令图标（按名批量加载）
-  const funcNames = [
-    'flip-h', 'flip-v', 'grayscale', 'rotate', 'resize', 'crop', 'invert', 'contour', 'emboss',
-    'blur', 'sharpen', 'pixelate', 'color-filter', 'solid', 'gradient', 'gif-reverse', 'gif-obrev',
-    'gif-speed', 'gif-join', 'gif-extract', 'gif-pack', 'grid4', 'grid9', 'join-h', 'join-v', 'text2img',
-    // 其余模块指令复用的通用图标
-    'update', 'version', 'info', 'clip', 'media', 'help', 'image', 'gif', 'music', 'video', 'config'
-  ]
-  const funcEntries = await Promise.all(funcNames.map(async (n) => [n, await loadIconDataUri(n)]))
-  const map = {}
-  for (const [n, uri] of funcEntries) map[n] = uri
-  return { ffmpeg, update, version, clip, media, help, info, image, color, gif, grid, text, map }
+  const map = await loadIconMap()
+  return { ...map, map }
 }
 
 async function htmlToImageFile(html, outputPath) {
   // 复用 core/puppeteerRender.js 的共享浏览器实例（单例 + 字体就绪等待）。
   // outputPath 指定时（帮助缓存文件）保留 PNG，否则返回临时文件。
   const finalPath = outputPath || path.join(TEMP_DIR, `ffmpeg_help_${Date.now()}_${Math.random().toString(36).slice(2)}.png`)
-  return renderHtmlToImage(html, { width: 760, scale: 3, outputPath: finalPath })
+  return renderHtmlToImage(html, { width: 900, scale: 3, outputPath: finalPath })
 }
 
 async function generateAndCache(icons) {

@@ -6,20 +6,13 @@
 import { exec } from 'child_process'
 import { promisify } from 'util'
 import path from 'path'
-import { fileURLToPath } from 'url'
 import { escapeHtml } from './io.js'
+import { FONT_FACE, heroStage, dividerBar, footerBar, pageShell, CARD_WIDTH } from './ios-theme.js'
 
 const execPromise = promisify(exec)
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-const RES_BASE = 'file:///' + path.join(__dirname, '..', 'resources').replace(/\\/g, '/') + '/'
-
-// ---- 自带字体（来自 git-plugin 同款方案）：中文 LXGW、英文/等宽 Inconsolata、Emoji 兜底 ----
-export const FONT_FACE = `
-@font-face{font-family:"LXGW";src:url("${RES_BASE}font/LXGWNeoXiHeiScreen.ttf") format("truetype");}
-@font-face{font-family:"Inconsolata";src:url("${RES_BASE}font/InconsolataNerdFontPropo-Bold.ttf") format("truetype");}
-@font-face{font-family:"NotoEmoji";src:url("${RES_BASE}font/NotoColorEmoji.ttf") format("truetype");}
-`
+// 字体定义统一收敛到 core/ios-theme.js；这里再导出，兼容 core/config-html.js 的旧引用
+export { FONT_FACE }
 
 export function extractVersionNumber(versionOutput) {
   const match = versionOutput.match(/ffmpeg version\s+(\S+)/i)
@@ -139,346 +132,103 @@ export async function getMuxers() {
  * 编解码/编译配置的详细内容在 #ff配置 页（core/config-html.js），版本卡只保留数量统计。
  */
 export function buildHtml({ versionNumber, commits, icons, meta, stats, configCount }) {
-  // 提交记录 HTML
-  const commitsHtml = commits.map(commit => `
-    <li class="commit-item">
-      <div class="commit-hash">${escapeHtml(commit.hash)}</div>
-      <div class="commit-body">
-        <div class="commit-title">${escapeHtml(commit.title)}</div>
-        <div class="commit-meta">
-          <span>👤 ${escapeHtml(commit.author)}</span>
-          <span>📅 ${escapeHtml(commit.date)}</span>
-          <span>🌿 main</span>
-        </div>
-      </div>
-    </li>
-  `).join('')
-
   const now = new Date()
-  const formattedTime = `${now.getFullYear()}/${now.getMonth()+1}/${now.getDate()} ${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}:${now.getSeconds().toString().padStart(2,'0')}`
+  const p2 = (n) => String(n).padStart(2, '0')
+  const formattedTime = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`
 
-  // 图标样式
-  const mainIconStyle = 'height:28px; width:28px; vertical-align:middle; margin-right:8px;'
-  const headerIconStyle = 'height:24px; width:24px; vertical-align:middle; margin-right:6px;'
-  const subIconStyle = 'height:20px; width:20px; vertical-align:middle; margin-right:6px;'
-
-  const ffmpegIcon = icons.ffmpeg ? `<img src="${icons.ffmpeg}" style="${mainIconStyle}">` : ''
-  const updateIcon = icons.update ? `<img src="${icons.update}" style="${headerIconStyle}">` : ''
-  const relyIcon = icons.rely ? `<img src="${icons.rely}" style="${headerIconStyle}">` : ''
-  const videoIcon = icons.video ? `<img src="${icons.video}" style="${subIconStyle}">` : ''
-  const musicIcon = icons.music ? `<img src="${icons.music}" style="${subIconStyle}">` : ''
-  const hardwareIcon = icons.hardware ? `<img src="${icons.hardware}" style="${subIconStyle}">` : ''
-  const packagedIcon = icons.packaged ? `<img src="${icons.packaged}" style="${subIconStyle}">` : ''
-  const configIcon = icons.config ? `<img src="${icons.config}" style="${headerIconStyle}">` : ''
-
-  // 编解码库数量统计（仅数字，详情见 #ff配置）
+  const icon = (name, size = 18) => (icons?.[name] ? `<img src="${icons[name]}" style="width:${size}px;height:${size}px" alt="">` : '')
   const { encoders, decoders, hwaccels, muxers } = stats
-  const statsGridHtml = [
-    { icon: videoIcon, num: encoders.video.length, label: '视频编码器', sub: 'encoders' },
-    { icon: videoIcon, num: decoders.video.length, label: '视频解码器', sub: 'decoders' },
-    { icon: musicIcon, num: encoders.audio.length, label: '音频编码器', sub: 'encoders' },
-    { icon: musicIcon, num: decoders.audio.length, label: '音频解码器', sub: 'decoders' },
-    { icon: hardwareIcon, num: hwaccels.length, label: '硬件加速', sub: 'hwaccels' },
-    { icon: packagedIcon, num: muxers.length, label: '封装格式', sub: 'muxers' },
-    { icon: configIcon, num: configCount, label: '编译配置', sub: '--enable-*' },
-  ].map(({ icon, num, label, sub }) => `
-      <div class="stat-item">
-        <div class="stat-icon">${icon}</div>
-        <div class="stat-num">${num}</div>
-        <div class="stat-label">${escapeHtml(label)}</div>
-        <div class="stat-sub">${escapeHtml(sub)}</div>
-      </div>`).join('')
 
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FFmpeg-Plugin 信息看板</title>
-    <style>
-${FONT_FACE}
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+  // ---- 版本信息键值 ----
+  const kvHtml = `
+    <div class="kv">
+      <div class="kv-item"><span class="k">FFMPEG VERSION</span><span class="v blue">${escapeHtml(versionNumber)}</span></div>
+      <div class="kv-item"><span class="k">BUILD SOURCE</span><span class="v">${escapeHtml(meta.buildSource)}</span></div>
+      <div class="kv-item"><span class="k">COMPILE DATE</span><span class="v">${escapeHtml(meta.compileDate || '未知')}</span></div>
+      <div class="kv-item"><span class="k">ENABLE FEATURES</span><span class="v blue">${configCount} 项</span></div>
+    </div>`
 
-        body {
-            font-family: "LXGW","NotoEmoji","PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-            background: #f4f7fc;
-            color: #0f172a;
-            line-height: 1.5;
-            padding: 2rem 1.5rem;
-            font-size: 16px;
-        }
+  // ---- 编解码库数量统计（详情见 #ff配置） ----
+  const statsHtml = [
+    { n: encoders.video.length, l: '视频编码器', s: 'video enc' },
+    { n: decoders.video.length, l: '视频解码器', s: 'video dec' },
+    { n: encoders.audio.length, l: '音频编码器', s: 'audio enc' },
+    { n: decoders.audio.length, l: '音频解码器', s: 'audio dec' },
+    { n: hwaccels.length, l: '硬件加速', s: 'hwaccels', gold: true },
+    { n: muxers.length, l: '封装格式', s: 'muxers' },
+    { n: configCount, l: '编译配置', s: 'enable', gold: true },
+  ].map(({ n, l, s, gold }) => `
+        <div class="stat${gold ? ' is-gold' : ''}">
+          <div class="n">${n}</div>
+          <div class="l">${escapeHtml(l)}</div>
+          <div class="s">${escapeHtml(s)}</div>
+        </div>`).join('')
 
-        .container {
-            max-width: 1280px;
-            margin: 0 auto;
-        }
+  // ---- 提交记录 ----
+  const commitRows = commits.map((c, i) => `
+        <div class="commit ${i % 2 === 0 ? 'odd' : 'even'}">
+          <span class="hash">${escapeHtml(String(c.hash || '').slice(0, 7))}</span>
+          <div class="cbody">
+            <div class="ctitle">${escapeHtml(c.title || '')}</div>
+            <div class="cmeta">${escapeHtml(c.author || '')} · ${escapeHtml(c.date || '')}</div>
+          </div>
+        </div>`).join('')
 
-        .page-header {
-            margin-bottom: 2.5rem;
-            text-align: center;
-            border-bottom: 2px solid #e2edf7;
-            padding-bottom: 1.2rem;
-        }
+  const totalCodec = encoders.video.length + decoders.video.length + encoders.audio.length + decoders.audio.length
 
-        .page-header h1 {
-            font-size: 2.6rem;
-            font-weight: 600;
-            background: linear-gradient(135deg, #1e4a76, #2c6288);
-            background-clip: text;
-            -webkit-background-clip: text;
-            color: transparent;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.6rem;
-        }
-
-        .sub {
-            color: #2c5a74;
-            margin-top: 0.6rem;
-            font-size: 1rem;
-            font-weight: 500;
-        }
-
-        .card {
-            background: #ffffff;
-            border-radius: 1.5rem;
-            box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.08);
-            padding: 1.6rem 2rem;
-            margin-bottom: 2rem;
-            border: 1px solid #e6edf4;
-        }
-
-        .card-header {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            border-bottom: 2px solid #eef3fa;
-            padding-bottom: 0.85rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .card-header h2 {
-            font-size: 1.8rem;
-            font-weight: 600;
-            color: #0f4c5f;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .version-info {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 1rem;
-            align-items: baseline;
-        }
-
-        .version-tag {
-            background: #eef2fa;
-            padding: 0.5rem 1.4rem;
-            border-radius: 2rem;
-            font-family: "Inconsolata", monospace;
-            font-weight: 700;
-            font-size: 1.2rem;
-            color: #1b6b87;
-            word-break: break-all;
-        }
-
-        .version-meta {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 1.5rem;
-            margin-top: 0.8rem;
-            font-size: 0.98rem;
-            color: #2c627a;
-            font-family: "Inconsolata", monospace;
-        }
-
-        .version-meta .vm-key {
-            color: #5f7f9a;
-            margin-right: 0.4rem;
-        }
-
-        .version-meta .vm-val {
-            font-weight: 700;
-            color: #1b6b87;
-        }
-
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-            gap: 1rem;
-        }
-
-        .stat-item {
-            background: #fbfdff;
-            border: 1px solid #e4edf6;
-            border-radius: 1.2rem;
-            padding: 1.1rem 1rem;
-            text-align: center;
-        }
-
-        .stat-icon {
-            height: 26px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 0.5rem;
-        }
-
-        .stat-icon img { height: 24px; width: 24px; }
-
-        .stat-num {
-            font-family: "Inconsolata", monospace;
-            font-size: 2.1rem;
-            font-weight: 700;
-            color: #1b6b87;
-            line-height: 1.15;
-        }
-
-        .stat-label {
-            font-size: 1rem;
-            font-weight: 700;
-            color: #1c5a78;
-            margin-top: 0.25rem;
-        }
-
-        .stat-sub {
-            font-size: 0.82rem;
-            font-family: "Inconsolata", monospace;
-            color: #6b8aa5;
-            margin-top: 0.2rem;
-        }
-
-        .commit-list {
-            list-style: none;
-        }
-
-        .commit-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 1rem;
-            padding: 1rem 0;
-            border-bottom: 1px solid #eef2f7;
-        }
-
-        .commit-item:last-child {
-            border-bottom: none;
-        }
-
-        .commit-hash {
-            font-family: monospace;
-            background: #ecf3f9;
-            padding: 0.3rem 0.8rem;
-            border-radius: 0.6rem;
-            font-size: 0.9rem;
-            font-weight: 600;
-            color: #1a6885;
-        }
-
-        .commit-body {
-            flex: 1;
-        }
-
-        .commit-title {
-            font-weight: 650;
-            font-size: 1rem;
-            color: #115e7c;
-            margin-bottom: 0.3rem;
-        }
-
-        .commit-meta {
-            font-size: 0.8rem;
-            color: #5f7f9a;
-            display: flex;
-            gap: 1rem;
-            flex-wrap: wrap;
-        }
-
-        .footer {
-            margin-top: 2rem;
-            text-align: center;
-            padding: 1.2rem 1rem;
-            font-size: 0.9rem;
-            color: #54708f;
-            border-top: 1px solid #dfeaf3;
-            background: #ffffffdd;
-            border-radius: 1rem;
-        }
-
-        .footer .powered {
-            font-weight: 600;
-            color: #1d6f93;
-            margin-top: 0.3rem;
-            font-size: 0.9rem;
-        }
-
-        @media (max-width: 640px) {
-            body { padding: 1rem; font-size: 14px; }
-            .card { padding: 1.2rem; }
-            .card-header h2 { font-size: 1.5rem; }
-            .commit-item { flex-direction: column; gap: 0.4rem; }
-            .version-tag { font-size: 1rem; }
-        }
-    </style>
-</head>
-<body>
-<div class="container">
-    <div class="page-header">
-        <h1>${ffmpegIcon} FFmpeg-Plugin</h1>
-        <div class="sub">基于 FFmpeg 的 Yunzai 插件，提供图像、音视频处理及信息查询功能</div>
-    </div>
-
-    <!-- 顺序1: FFmpeg版本 -->
-    <div class="card">
-        <div class="card-header">
-            <h2>${ffmpegIcon} FFmpeg 版本</h2>
+  const panelsHtml = `
+      <div class="panel">
+        <div class="panel-head">
+          <span class="pico">${icon('version')}</span>
+          <h3>版本信息</h3>
+          <span class="pdesc">运行环境与构建来源</span>
         </div>
-        <div class="version-info">
-            <div class="version-tag">ffmpeg version ${escapeHtml(versionNumber)}</div>
-        </div>
-        <div class="version-meta">
-            <div><span class="vm-key">构建来源：</span><span class="vm-val">${escapeHtml(meta.buildSource)}</span></div>
-            <div><span class="vm-key">编译日期：</span><span class="vm-val">${escapeHtml(meta.compileDate || '未知')}</span></div>
-        </div>
-    </div>
+        ${kvHtml}
+      </div>
 
-    <!-- 顺序2: 更新记录 -->
-    <div class="card">
-        <div class="card-header">
-            <h2>${updateIcon} 更新记录</h2>
+      <div class="panel">
+        <div class="panel-head">
+          <span class="pico">${icon('rely')}</span>
+          <h3>编解码库</h3>
+          <span class="pdesc">共 ${totalCodec} 项编解码器 · 详情发送 #ff配置</span>
         </div>
-        <ul class="commit-list">
-            ${commitsHtml || '<li style="padding:1rem;">暂无提交记录</li>'}
-        </ul>
-    </div>
+        <div class="stats">${statsHtml}</div>
+      </div>
 
-    <!-- 顺序3: 编解码库（数量统计，详情见 #ff配置） -->
-    <div class="card">
-        <div class="card-header">
-            <h2>${relyIcon} 编解码库</h2>
+      <div class="panel">
+        <div class="panel-head">
+          <span class="pico">${icon('update')}</span>
+          <h3>更新记录</h3>
+          <span class="pdesc">最近 ${commits.length} 次提交</span>
         </div>
-        <div class="stats-grid">
-            ${statsGridHtml}
+        <div class="rows">
+          ${commitRows || '<div class="empty">暂无提交记录</div>'}
         </div>
-    </div>
+      </div>`
 
-    <div class="footer">
-        <div>生成时间: ${formattedTime}</div>
-        <div class="powered">Created By Yunzai · FFmpeg-Plugin · Anyliew</div>
-    </div>
-</div>
-</body>
-</html>`
+  const hero = heroStage({
+    plaque: 'FFmpeg-Plugin · 运行环境',
+    seal: '御览',
+    title: 'FFmpeg 版本信息',
+    subtitle: '水色芙宁娜 · 构建来源与编解码能力总览',
+    chips: [
+      { tone: 'blue', text: `编解码器 ${totalCodec} 项` },
+      { tone: 'gold', text: `提交 ${commits.length} 条` },
+      { tone: 'red', text: '详情发送 #ff配置' }
+    ]
+  })
+
+  const divider = dividerBar(`运行环境卷宗 · ${escapeHtml(meta.buildSource)} · 编译于 ${escapeHtml(meta.compileDate || '未知')}`)
+
+  const footer = footerBar({
+    sealText: 'FF',
+    brand: 'CREDITS · FFmpeg-Plugin · Anyliew',
+    meta: `生成时间 ${formattedTime}`
+  })
+
+  return pageShell({ width: CARD_WIDTH, hero, divider, body: panelsHtml, footer })
 }
 
-// ================= FFmpeg 运行时探测（供 #ff版本 / #ff配置 共用） =================
-
-/** 获取 ffmpeg -version 原始输出 */
 export async function getFfmpegVersionInfo() {
   try {
     const { stdout } = await execPromise('ffmpeg -version')

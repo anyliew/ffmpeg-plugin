@@ -3,7 +3,7 @@ import { promisify } from 'util'
 import { promises as fs } from 'fs'
 import path from 'path'
 import { notifyCommandError } from '../core/errorNotify.js'
-import { delayedRemove, loadIconDataUri } from '../core/io.js'
+import { delayedRemove, loadIconMap } from '../core/io.js'
 import { segment } from '../core/segment.js'
 import { renderHtmlToImage } from '../core/puppeteerRender.js'
 import { extractVersionNumber, parseFfmpegMeta, getEnabledFeatures, getFfmpegVersionInfo, getCodecStats, buildHtml } from '../core/ffmpeg-info.js'
@@ -17,17 +17,7 @@ let rendering = false
  * 加载版本卡所需图标
  */
 async function loadAllIcons() {
-  const [ffmpeg, update, rely, video, music, hardware, packaged, config] = await Promise.all([
-    loadIconDataUri('ffmpeg.svg'),
-    loadIconDataUri('update.svg'),
-    loadIconDataUri('rely.svg'),
-    loadIconDataUri('video.svg'),
-    loadIconDataUri('music.svg'),
-    loadIconDataUri('hardware.svg'),
-    loadIconDataUri('packaged.svg'),
-    loadIconDataUri('config.svg')
-  ])
-  return { ffmpeg, update, rely, video, music, hardware, packaged, config }
+  return await loadIconMap()
 }
 
 /**
@@ -100,7 +90,7 @@ export class ffmpegVersion extends plugin {
       const icons = await loadAllIcons()
 
       const html = buildHtml({ versionNumber, commits, icons, meta, stats, configCount })
-      const imagePath = await renderHtmlToImage(html, { width: 760, scale: 3 })
+      const imagePath = await renderHtmlToImage(html, { width: 900, scale: 3 })
 
       await e.reply(segment.image(imagePath))
 
