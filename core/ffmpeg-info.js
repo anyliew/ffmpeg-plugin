@@ -208,9 +208,9 @@ export function buildHtml({ versionNumber, commits, icons, meta, stats, configCo
 
   const hero = heroStage({
     plaque: 'FFmpeg-Plugin · 运行环境',
-    seal: '御览',
+    seal: '总览',
     title: 'FFmpeg 版本信息',
-    subtitle: '水色芙宁娜 · 构建来源与编解码能力总览',
+    subtitle: '构建来源与编解码能力总览',
     chips: [
       { tone: 'blue', text: `编解码器 ${totalCodec} 项` },
       { tone: 'gold', text: `提交 ${commits.length} 条` },
@@ -218,7 +218,7 @@ export function buildHtml({ versionNumber, commits, icons, meta, stats, configCo
     ]
   })
 
-  const divider = dividerBar(`运行环境卷宗 · ${escapeHtml(meta.buildSource)} · 编译于 ${escapeHtml(meta.compileDate || '未知')}`)
+  const divider = dividerBar(`运行环境 · ${escapeHtml(meta.buildSource)} · 编译于 ${escapeHtml(meta.compileDate || '未知')}`)
 
   const footer = footerBar({
     sealText: 'FF',

@@ -165,9 +165,9 @@ export async function buildHelpHtml(icons) {
 
   const hero = heroStage({
     plaque: 'FFmpeg-Plugin · 指令总览',
-    seal: '御览',
+    seal: '指南',
     title: 'FFmpeg 插件帮助',
-    subtitle: '水色芙宁娜 · 音视频与图像处理指令芳名录',
+    subtitle: '音视频与图像处理指令总览',
     chips: [
       { tone: 'blue', text: `功能模块 ${modules.length}` },
       { tone: 'gold', text: `指令 ${totalCmds} 条` },
@@ -175,7 +175,7 @@ export async function buildHelpHtml(icons) {
     ]
   })
 
-  const divider = dividerBar(`指令卷宗 · 共收录 ${modules.length} 卷 / ${totalCmds} 条指令`)
+  const divider = dividerBar(`指令总览 · 共 ${modules.length} 个模块 / ${totalCmds} 条指令`)
 
   const footer = footerBar({
     sealText: 'FF',
